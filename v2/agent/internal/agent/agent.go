@@ -31,6 +31,8 @@ type Agent struct {
 	Log    *slog.Logger
 	Logs   *LogBuffer  // recent lines for the desktop app; may be nil
 	Games  *GameVMs    // Gamezone VMs; nil when this build can't run them
+	// HomeGames runs Gamezone in a hidden player account (Windows Home / no GPU partitioning).
+	HomeGames *GameVMs
 	Direct *DirectJobs // direct mode (inside a partner machine); nil on owners' PCs
 
 	mu              sync.Mutex
@@ -121,7 +123,7 @@ func (a *Agent) Heartbeat() map[string]any {
 	// docker / gpu_in_docker change while connected (Docker Desktop started late, GPU check passes),
 	// so they ride on every heartbeat, not just hello; the site hides machines that can't run jobs.
 	m := map[string]any{"live": st.Live, "jobs": st.Jobs, "paused_reason": st.PausedReason, "job_ids": jobIDs,
-		"game_id": a.Games.Active(), "docker": st.Docker, "gpu_in_docker": st.GPUInDocker}
+		"game_id": a.gameActive(), "docker": st.Docker, "gpu_in_docker": st.GPUInDocker}
 	if st.GPUTempC != nil {
 		m["gpu_temp_c"] = *st.GPUTempC
 	}
@@ -147,7 +149,7 @@ func (a *Agent) Handle(ctx context.Context, req tunnel.Request) map[string]any {
 		if !st.Docker {
 			return fail(jobs.ErrNoDocker.Error())
 		}
-		if a.Games.Active() != "" { // one renter per machine, game or container
+		if a.gameActive() != "" { // one renter per machine, game or container
 			return fail(errGameBusy.Error())
 		}
 		if err := a.Runner.Start(ctx, req.JobID, req.Template); err != nil {
@@ -174,14 +176,7 @@ func (a *Agent) Handle(ctx context.Context, req tunnel.Request) map[string]any {
 	case "game.start":
 		return a.startGame(ctx, req.JobID)
 	case "game.stop":
-		if a.Games == nil || a.Games.Run == nil {
-			return fail("unsupported")
-		}
-		if err := a.Games.Stop(ctx, req.JobID); err != nil {
-			return fail(err.Error())
-		}
-		a.Log.Info("game session stopped", "job", req.JobID)
-		return map[string]any{"ok": true}
+		return a.stopGame(ctx, req.JobID)
 	}
 	return fail("unsupported")
 }

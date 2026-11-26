@@ -25,7 +25,7 @@ func (f *fakeVMScript) run(_ context.Context, args ...string) ([]byte, error) {
 		return []byte("Hyper-V said no"), errors.New("exit status 1")
 	}
 	if args[1] == "Start" {
-		return []byte("WARNING: noise\n{\"vm\":\"pfy-gz-" + args[5] + "\",\"gpu\":\"Test GPU\"}\n"), nil
+		return []byte("WARNING: noise\n{\"vm\":\"pfy-gz-" + args[len(args)-1] +"\",\"gpu\":\"Test GPU\"}\n"), nil
 	}
 	return []byte("stopped"), nil
 }
@@ -40,7 +40,7 @@ func gameAgent(t *testing.T, eligible bool, base string) (*Agent, *fakeVMScript)
 		a.gamezone.Reasons = []string{"Windows Home can't host Gamezone."}
 	}
 	f := &fakeVMScript{}
-	a.Games = &GameVMs{Run: f.run}
+	a.Games = &GameVMs{Run: f.run, NeedsBase: true}
 	return a, f
 }
 
@@ -115,5 +115,26 @@ func TestBaseVHDValidation(t *testing.T) {
 		if s.Validate() == nil {
 			t.Errorf("%q should be rejected", bad)
 		}
+	}
+}
+
+// Windows Home / no GPU partitioning: game.start runs the player-account script, no base image needed.
+func TestGameAccountMode(t *testing.T) {
+	a, vm := gameAgent(t, true, "")
+	a.gamezone.Mode = "account"
+	home := &fakeVMScript{}
+	a.HomeGames = &GameVMs{Run: home.run}
+	res := call(a, "game.start", "acct1")
+	if res["ok"] != true || res["mode"] != "account" {
+		t.Fatalf("start: %v", res)
+	}
+	if len(vm.calls) != 0 || len(home.calls) != 1 || strings.Join(home.calls[0], " ") != "-Action Start -Session acct1" {
+		t.Fatalf("calls: vm=%v home=%v", vm.calls, home.calls)
+	}
+	if call(a, "game.start", "acct2")["ok"] == true {
+		t.Fatal("second session allowed")
+	}
+	if res := call(a, "game.stop", "acct1"); res["ok"] != true || a.gameActive() != "" {
+		t.Fatalf("stop: %v active=%q", res, a.gameActive())
 	}
 }

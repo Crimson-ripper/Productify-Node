@@ -135,6 +135,7 @@ func serve(ctx context.Context, logOut io.Writer, direct bool) error {
 	})
 	a.Runner.EgressDir = egressDir()
 	a.Games = agent.NewGameVMs(filepath.Join(egressDir(), "gamezone", "gamezone-vm.ps1"))
+	a.HomeGames = agent.NewPlayerAccount(filepath.Join(egressDir(), "gamezone", "player-account.ps1"))
 	if direct {
 		a.Direct = &agent.DirectJobs{}
 	}

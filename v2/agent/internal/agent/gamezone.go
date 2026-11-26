@@ -2,17 +2,23 @@ package agent
 
 import "strings"
 
-// GamezoneCheck says whether this machine may host Gamezone sessions. Gamezone runs each renter
-// in a separate Hyper-V VM with a slice of the GPU, so it needs Windows Pro, Enterprise or
-// Education (Home has no Hyper-V), the Hyper-V service running, and a GPU Hyper-V can partition.
-// Machines that fail stay available for container work (JupyterLab and similar).
+// GamezoneCheck says whether and how this machine may host Gamezone sessions.
+//   - Mode "vm": each renter gets a separate Hyper-V VM with a slice of the GPU. Needs Windows Pro,
+//     Enterprise or Education, the Hyper-V service running and a GPU Hyper-V can partition.
+//   - Mode "account" (2026-11-26, v0.0.1): any other Windows 10/11 PC, Home included. The renter
+//     plays in a hidden standard Windows account streamed by Apollo (player-account.ps1), with
+//     the host's folders, other drives and home network locked away. Weaker isolation than "vm".
+//
+// Machines that can't do either stay available for container work (JupyterLab and similar).
 type GamezoneCheck struct {
 	Eligible     bool     `json:"eligible"`
-	Edition      string   `json:"edition"`       // e.g. "Windows 11 Pro"
-	EditionID    string   `json:"edition_id"`    // registry EditionID, e.g. "Professional"
-	HyperV       bool     `json:"hyperv"`        // Hyper-V Virtual Machine Management service running
-	GPUPartition bool     `json:"gpu_partition"` // Get-VMHostPartitionableGpu lists a GPU
-	Reasons      []string `json:"reasons"`       // why not eligible, in words for the host app
+	Mode         string   `json:"mode"`                 // "vm", "account" or "" (not eligible)
+	Edition      string   `json:"edition"`              // e.g. "Windows 11 Pro"
+	EditionID    string   `json:"edition_id"`           // registry EditionID, e.g. "Professional"
+	HyperV       bool     `json:"hyperv"`               // Hyper-V Virtual Machine Management service running
+	GPUPartition bool     `json:"gpu_partition"`        // Get-VMHostPartitionableGpu lists a GPU
+	Reasons      []string `json:"reasons"`              // why not eligible, in words for the host app
+	VMReasons    []string `json:"vm_reasons,omitempty"` // in "account" mode: why the stronger VM mode isn't available
 }
 
 // gamezoneEditions are EditionIDs that include Hyper-V. Home is "Core" / "CoreSingleLanguage" /
@@ -33,7 +39,7 @@ func editionAllowsGamezone(id string) bool {
 func evaluateGamezone(goos, editionName, editionID string, hyperV, gpuPartition bool) GamezoneCheck {
 	c := GamezoneCheck{Edition: editionName, EditionID: editionID, HyperV: hyperV, GPUPartition: gpuPartition}
 	if goos != "windows" {
-		c.Reasons = append(c.Reasons, "Gamezone hosting needs Windows 10/11 Pro, Enterprise or Education.")
+		c.Reasons = append(c.Reasons, "Gamezone hosting needs Windows 10 or 11.")
 		return c
 	}
 	if !editionAllowsGamezone(editionID) {
@@ -49,6 +55,11 @@ func evaluateGamezone(goos, editionName, editionID string, hyperV, gpuPartition 
 	if !gpuPartition {
 		c.Reasons = append(c.Reasons, "Hyper-V can't share this GPU with a virtual machine (no partitionable GPU found). Update the NVIDIA driver and check again.")
 	}
-	c.Eligible = len(c.Reasons) == 0
+	if len(c.Reasons) == 0 {
+		c.Eligible, c.Mode = true, "vm"
+		return c
+	}
+	// Not VM-capable: the player-account mode still works, with weaker isolation.
+	c.Eligible, c.Mode, c.VMReasons, c.Reasons = true, "account", c.Reasons, nil
 	return c
 }
