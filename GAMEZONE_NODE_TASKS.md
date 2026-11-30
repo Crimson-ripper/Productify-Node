@@ -44,6 +44,22 @@ game from **their own Steam account**. Test machine: Suryansh's RTX 4060 laptop.
 - [ ] 3.2 Steam client in the base image (renter signs in with their own account; nothing stored after reset). Notes: —
 - [ ] 3.3 Reach the VM from PG Connect (direct UDP if possible, else the WireGuard path PG Connect already has). Notes: —
 
+## Phase 3H — Windows Home "player account" mode (v0.0.1, 2026-11-30)
+Any Windows 10/11 PC without Hyper-V GPU-P hosts in a hidden standard account, streamed by Apollo
+(Sunshine fork with a virtual display) + ViGEmBus. Script: v2/gamezone/player-account.ps1; agent
+mode "account" (gamezone.go, game.go, HomeGames). Weaker isolation than the VM mode (no AppLocker on Home).
+- [x] H.1 Install: Apollo 0.4.6, ViGEmBus 1.22, Steam, hidden non-admin `ProductifyPlayer`, deny on other
+  profiles + other NTFS drives, firewall blocks home ranges for that user. Notes: done on Aryansh's PC (Win 10 Home).
+- [x] H.2 Switch: SYSTEM signs the host out, auto-logon (password as LSA secret) signs the player in; Stop signs
+  out, deletes the profile + Steam login, clears auto-logon. Notes: switch test 2026-11-30 passed. Inside the player
+  session: not admin; C:\Users\lenovo + host files + player.cred blocked; router 192.168.1.1:80/443 blocked;
+  internet + productifynow.com work; Apollo running; SudoMaker virtual display present.
+- [ ] H.3 Stream the player session to PG Connect (Apollo pairing via the agent, join code). Needs a host PC with an
+  NVENC GPU (GTX 950+; Aryansh's 920M has none) and a second device.
+- [ ] H.4 Package player-account.ps1 with the agent installer (gamezone-vm.ps1 isn't packaged either yet).
+- [ ] H.5 Controllers through ViGEmBus in the player session; Epic/Heroic for the player; host-facing "basic
+  isolation" wording in the app.
+
 ## Phase 4 — Backend + site
 - [~] 4.1 Backend: start a game session on a Node machine → agent starts VM → session code for PG Connect. Notes: agent game.start/stop (42797fd) + backend start/stop/join code live (dfcdf73), 6 endpoint tests. PG Connect connect returns 503 until Phase 3 gives host address + Sunshine pairing.
 - [x] 4.2 Billing/metering for game sessions (same credit rules as instances; idle pause later). Notes: sessions are instances with kind=game, so existing credits, credit-limit stop and reconcile apply (agent reports game_id). Price = listing price until Gamezone pricing is decided.
