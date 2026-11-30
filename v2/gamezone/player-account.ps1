@@ -131,7 +131,7 @@ function Install-All {
     Do-Step "create the hidden standard account '$PlayerName'" {
       $pw = New-RandomPassword
       New-LocalUser -Name $PlayerName -Password (ConvertTo-SecureString $pw -AsPlainText -Force) -FullName "Productify Gamezone player" `
-        -Description "Used only while a Productify renter plays. Created by Productify Node." -PasswordNeverExpires -UserMayNotChangePassword | Out-Null
+        -Description "Productify Gamezone renters (Productify Node)" -PasswordNeverExpires -UserMayNotChangePassword | Out-Null
       Add-LocalGroupMember -SID "S-1-5-32-545" -Member $PlayerName  # Users (not Administrators)
       Save-PlayerPassword $pw
       $hide = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList"
