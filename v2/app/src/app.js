@@ -17,6 +17,19 @@ function text(el, value) {
   $(el).textContent = value;
 }
 
+// Jugnu's glow follows the machine: animated while renting, asleep while paused or cooling down.
+const JUGNU_AWAKE = ["idle", "idle", "idle", "idle", "blink", "idle", "idle", "glow", "glow", "idle"];
+let jugnuTimer = null, jugnuStep = 0;
+function setJugnu(awake) {
+  const imgs = [document.getElementById("jugnu-mark"), document.getElementById("jugnu-hero")];
+  const show = (f) => imgs.forEach((i) => { if (i) i.src = `mascot/jugnu-${f}.png`; });
+  if (awake && !jugnuTimer) {
+    jugnuTimer = setInterval(() => show(JUGNU_AWAKE[jugnuStep++ % JUGNU_AWAKE.length]), 260);
+  } else if (!awake) {
+    clearInterval(jugnuTimer); jugnuTimer = null; show("sleep");
+  }
+}
+
 function render(data) {
   current = data;
   const s = data.status;
@@ -29,6 +42,7 @@ function render(data) {
   const state = $("state");
   state.className = "state " + (s.paused_reason === "thermal" ? "hot" : s.live ? "live" : "off");
   state.textContent = s.pairing_rejected ? "Code rejected" : !s.paired ? "Not paired" : s.paused_reason === "thermal" ? "Cooling down" : s.live ? "Renting" : "Paused";
+  setJugnu(s.paired && s.live && s.paused_reason !== "thermal");
   if (!paired) return;
 
   text("listing", cfg.rental_id);
@@ -73,6 +87,7 @@ async function refresh() {
   } catch (e) {
     $("state").className = "state off";
     $("state").textContent = "Service not running";
+    setJugnu(false);
     showError(String(e));
   }
 }
